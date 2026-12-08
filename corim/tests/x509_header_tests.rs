@@ -2,7 +2,11 @@ use corim::builder::{ComidBuilder, CorimBuilder};
 use corim::cbor::{self, value::Value};
 use corim::document::{self, TimeCheck, ValidationContext};
 use corim::profile::ProfileRegistry;
-use corim::types::*;
+use corim::types::{
+    CorimId, EnvironmentMap, MeasurementMap, MeasurementValuesMap, ReferenceTriple,
+    SvnChoice, TagIdChoice,
+};
+use corim::types::tags;
 use corim::types::signed::*;
 
 fn header() -> ProtectedCorimHeaderMap {
