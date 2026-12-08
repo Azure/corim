@@ -990,7 +990,10 @@ fn signed_corim_builder_with_unprotected_header() {
     let corim_bytes = build_sample_corim_bytes();
     let mut builder = SignedCorimBuilder::new(-7, corim_bytes)
         .set_cwt_claims(CwtClaims::new("Unprotected Test"))
-        .add_unprotected(Value::Integer(33), Value::Text("x5chain".into()));
+        .add_unprotected(
+            Value::Integer(COSE_HEADER_X5CHAIN.into()),
+            Value::Bytes(vec![0x30, 0x01]),
+        );
 
     let tbs = builder.to_be_signed(&[]).unwrap();
     assert!(!tbs.is_empty());
@@ -1685,14 +1688,14 @@ fn cose_algorithm_into_i64_and_back() {
 fn cose_x509_single_exposes_one_cert() {
     let x = CoseX509::Single(vec![0x30, 0x82, 0x01]);
     assert_eq!(x.certs().len(), 1);
-    assert_eq!(x.end_entity(), &[0x30, 0x82, 0x01]);
+    assert_eq!(x.end_entity(), Some(&[0x30, 0x82, 0x01][..]));
 }
 
 #[test]
 fn cose_x509_chain_exposes_all_with_first_as_end_entity() {
     let x = CoseX509::Chain(vec![vec![0x30, 0x01], vec![0x30, 0x02], vec![0x30, 0x03]]);
     assert_eq!(x.certs().len(), 3);
-    assert_eq!(x.end_entity(), &[0x30, 0x01]);
+    assert_eq!(x.end_entity(), Some(&[0x30, 0x01][..]));
 }
 
 // ===========================================================================

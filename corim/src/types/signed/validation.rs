@@ -235,6 +235,7 @@ pub(crate) fn validate_header(
         return Err(invalid("protected header must be a map"));
     };
     let metadata_present = field(fields, COSE_HEADER_CORIM_META).is_some();
+    super::x509::check_x509_headers(unprotected)?;
     header_labels(unprotected)?;
     header_labels(fields)?;
     disjoint_header_labels(fields, unprotected)?;

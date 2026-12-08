@@ -35,6 +35,7 @@ impl CoseSignature {
         unprotected: Vec<(Value, Value)>,
         signature: Vec<u8>,
     ) -> Result<Self, DecodeError> {
+        super::x509::check_x509_headers(&unprotected)?;
         let protected = ProtectedCorimHeaderMap::decode_with_limits(
             &protected_bytes,
             &DecodeLimits::default(),
@@ -288,6 +289,15 @@ fn wire_value(
 
 /// Encode without rewriting either protected-header byte string (§4.2.3).
 pub fn encode_multi_signed_corim(envelope: &CoseSignCorim) -> Result<Vec<u8>, EncodeError> {
+    for headers in core::iter::once(&envelope.unprotected).chain(
+        envelope
+            .signatures
+            .iter()
+            .map(|signature| &signature.unprotected),
+    ) {
+        super::x509::check_x509_headers(headers)
+            .map_err(|error| EncodeError::Serialization(error.to_string()))?;
+    }
     let value = wire_value(
         &envelope.protected_bytes,
         &envelope.unprotected,

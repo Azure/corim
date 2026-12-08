@@ -343,10 +343,16 @@ impl Serialize for ProtectedCorimHeaderMap {
             map.serialize_entry(&COSE_HEADER_KID, &kid_val)?;
         }
         if let Some(ref x5bag) = self.x5bag {
-            map.serialize_entry(&COSE_HEADER_X5BAG, &serialize_cose_x509(x5bag))?;
+            map.serialize_entry(
+                &COSE_HEADER_X5BAG,
+                &serialize_cose_x509(x5bag).map_err(serde::ser::Error::custom)?,
+            )?;
         }
         if let Some(ref x5chain) = self.x5chain {
-            map.serialize_entry(&COSE_HEADER_X5CHAIN, &serialize_cose_x509(x5chain))?;
+            map.serialize_entry(
+                &COSE_HEADER_X5CHAIN,
+                &serialize_cose_x509(x5chain).map_err(serde::ser::Error::custom)?,
+            )?;
         }
         if let Some(ref x5t) = self.x5t {
             let alg_val = match &x5t.hash_alg {
@@ -718,6 +724,9 @@ impl ProtectedCorimHeaderMap {
 
 impl Validate for ProtectedCorimHeaderMap {
     fn valid(&self) -> Result<(), String> {
+        for certificates in self.x5chain.iter().chain(self.x5bag.iter()) {
+            certificates.valid()?;
+        }
         // Must have at least one of corim-meta or cwt-claims
         if self.corim_meta.is_none() && self.cwt_claims.is_none() {
             return Err(
