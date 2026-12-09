@@ -562,8 +562,17 @@ fn inspect_cose_protected(
 fn inspect_cose_unprotected(ins: &mut Inspector<'_>, path: &str, v: Value) {
     match v {
         Value::Map(entries) => {
-            if let Err(error) = crate::types::signed::x509::check_x509_headers(&entries) {
-                ins.err(path, error.to_string());
+            for (label, value) in &entries {
+                let Value::Integer(label) = label else {
+                    continue;
+                };
+                if *label == i128::from(COSE_HEADER_X5BAG)
+                    || *label == i128::from(COSE_HEADER_X5CHAIN)
+                {
+                    if let Err(error) = crate::types::signed::CoseX509::from_value(value.clone()) {
+                        ins.err(format!("{path}.{label}"), error.to_string());
+                    }
+                }
             }
             // Unprotected header is `* cose-label => cose-value`. We don't
             // type-check individual entries.
