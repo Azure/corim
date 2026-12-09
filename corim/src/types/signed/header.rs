@@ -119,6 +119,18 @@ impl ProtectedCorimHeaderMap {
     pub fn is_hash_envelope(&self) -> bool {
         self.payload_hash_alg.is_some()
     }
+
+    fn validate_x509_headers(&self) -> Result<(), String> {
+        for certificates in self.x5chain.iter().chain(self.x5bag.iter()) {
+            certificates.valid()?;
+        }
+        for label in [COSE_HEADER_X5CHAIN, COSE_HEADER_X5BAG] {
+            if let Some(value) = self.extra.get(&CoseLabel::Int(label)) {
+                CoseX509::from_value(value.clone()).map_err(|error| error.to_string())?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Builder for [`ProtectedCorimHeaderMap`].
@@ -253,6 +265,9 @@ impl Serialize for ProtectedCorimHeaderMap {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
 
+        self.validate_x509_headers()
+            .map_err(serde::ser::Error::custom)?;
+
         // Only collisions with emitted fields are rejected here: a raw,
         // malformed corim-meta may intentionally be retained in extra.
         for (key, present) in [
@@ -343,10 +358,16 @@ impl Serialize for ProtectedCorimHeaderMap {
             map.serialize_entry(&COSE_HEADER_KID, &kid_val)?;
         }
         if let Some(ref x5bag) = self.x5bag {
-            map.serialize_entry(&COSE_HEADER_X5BAG, &serialize_cose_x509(x5bag))?;
+            map.serialize_entry(
+                &COSE_HEADER_X5BAG,
+                &serialize_cose_x509(x5bag).map_err(serde::ser::Error::custom)?,
+            )?;
         }
         if let Some(ref x5chain) = self.x5chain {
-            map.serialize_entry(&COSE_HEADER_X5CHAIN, &serialize_cose_x509(x5chain))?;
+            map.serialize_entry(
+                &COSE_HEADER_X5CHAIN,
+                &serialize_cose_x509(x5chain).map_err(serde::ser::Error::custom)?,
+            )?;
         }
         if let Some(ref x5t) = self.x5t {
             let alg_val = match &x5t.hash_alg {
@@ -718,6 +739,7 @@ impl ProtectedCorimHeaderMap {
 
 impl Validate for ProtectedCorimHeaderMap {
     fn valid(&self) -> Result<(), String> {
+        self.validate_x509_headers()?;
         // Must have at least one of corim-meta or cwt-claims
         if self.corim_meta.is_none() && self.cwt_claims.is_none() {
             return Err(

@@ -561,7 +561,19 @@ fn inspect_cose_protected(
 
 fn inspect_cose_unprotected(ins: &mut Inspector<'_>, path: &str, v: Value) {
     match v {
-        Value::Map(_) => {
+        Value::Map(entries) => {
+            for (label, value) in &entries {
+                let Value::Integer(label) = label else {
+                    continue;
+                };
+                if *label == i128::from(COSE_HEADER_X5BAG)
+                    || *label == i128::from(COSE_HEADER_X5CHAIN)
+                {
+                    if let Err(error) = crate::types::signed::CoseX509::from_value(value.clone()) {
+                        ins.err(format!("{path}.{label}"), error.to_string());
+                    }
+                }
+            }
             // Unprotected header is `* cose-label => cose-value`. We don't
             // type-check individual entries.
             ins.info(
@@ -960,15 +972,8 @@ fn inspect_protected_header_map(
                 }
             }
             COSE_HEADER_X5BAG | COSE_HEADER_X5CHAIN => {
-                if !matches!(val, Value::Bytes(_) | Value::Array(_)) {
-                    ins.err(
-                        path,
-                        format!(
-                            "x5bag/x5chain (key {}) must be bstr or array of bstr per RFC 9360, found {}",
-                            key,
-                            value_kind(&val)
-                        ),
-                    );
+                if let Err(error) = crate::types::signed::CoseX509::from_value(val) {
+                    ins.err(path, error.to_string());
                 }
             }
             COSE_HEADER_X5T => {

@@ -8,6 +8,17 @@ versions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Enforce RFC 9360 §2 `COSE_X509` cardinality for `x5chain` and `x5bag`
+  in protected and unprotected Sign1/Sign headers. Arrays with fewer than two
+  certificates reject on decode/validation and serialization; use `Single`
+  for one certificate. `CoseX509::end_entity()` now returns `Option<&[u8]>`
+  instead of panicking on a manually constructed empty chain.
+- Expose `CoseX509::from_value` for checked certificate discovery from raw
+  unprotected header values. Certificates remain opaque; decoding does not
+  authenticate signatures or validate certificate trust.
+
 ### Changed
 
 - Upgrade the base wire model to draft-ietf-rats-corim-12. Add COSE_Sign

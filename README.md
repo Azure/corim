@@ -134,6 +134,15 @@ draft-ietf-rats-corim-12. It is not a complete reference-verifier implementation
 
 ## Signed CoRIM
 
+X.509 header arrays (`x5chain` / `x5bag`) must contain at least two
+certificates per RFC 9360 §2; a single certificate uses `CoseX509::Single`.
+Short `Chain` values reject on serialization, and both protected/unprotected
+headers are checked. `end_entity()` returns an optional leaf rather than
+panicking on an empty, manually constructed chain. Callers migrating from
+the slice-returning API must handle `None`.
+To decode raw unprotected certificate values, call `CoseX509::from_value`.
+This checks CBOR shape/cardinality only, not DER syntax, trust or signatures.
+
 Draft-12 multi-signature support uses `CoseSignCorim`, `CoseSignature`, and
 `MultiSignedCorimBuilder` alongside the unchanged Sign1-specific APIs.
 `document::validate` and `decode_signed_envelope` dispatch to

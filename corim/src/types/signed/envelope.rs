@@ -79,6 +79,7 @@ impl CoseSign1Corim {
         payload: Option<Vec<u8>>,
         signature: Vec<u8>,
     ) -> Result<Self, crate::DecodeError> {
+        super::x509::check_x509_headers(&unprotected)?;
         let protected = ProtectedCorimHeaderMap::decode_with_limits(
             &protected_header_bytes,
             &cbor::DecodeLimits::default(),
@@ -207,6 +208,8 @@ pub fn build_sig_structure1(
 ///
 /// Produces `#6.18([protected, unprotected, payload, signature])`.
 pub fn encode_signed_corim(signed: &CoseSign1Corim) -> Result<Vec<u8>, crate::EncodeError> {
+    super::x509::check_x509_headers(&signed.unprotected)
+        .map_err(|error| crate::EncodeError::Serialization(error.to_string()))?;
     let unprotected = Value::Map(signed.unprotected.clone());
     cbor::map_keys::check(&unprotected)
         .map_err(|e| crate::EncodeError::Serialization(e.to_string()))?;
@@ -355,6 +358,8 @@ pub(crate) fn decode_parsed_signed_budget(
             Vec::new()
         }
     };
+
+    super::x509::check_x509_headers(&unprotected)?;
 
     // [2] payload: bstr / nil (tolerate other types from non-standard producers)
     let payload = match payload_val {
