@@ -223,3 +223,38 @@ fn explicit_parts_and_mutated_unprotected_headers_cannot_serialize_short_arrays(
     multi.unprotected = unprotected;
     assert!(encode_multi_signed_corim(&multi).is_err());
 }
+
+#[test]
+fn raw_protected_certificate_extras_obey_the_same_cardinality_as_typed_fields() {
+    for label in [COSE_HEADER_X5CHAIN, COSE_HEADER_X5BAG] {
+        for value in [
+            Value::Array(vec![]),
+            Value::Array(vec![Value::Bytes(vec![0x30])]),
+            Value::Array(vec![Value::Bytes(vec![0x30]), Value::Null]),
+        ] {
+            let mut protected = header();
+            protected.extra.insert(CoseLabel::Int(label), value.clone());
+            assert!(corim::Validate::valid(&protected).is_err());
+            assert!(cbor::encode(&protected).is_err());
+            assert!(SignedCorimBuilder::new(CoseAlgorithm::Esp256, payload())
+                .set_cwt_claims(CwtClaims::new("issuer"))
+                .add_protected(label, value)
+                .build_with_signature(vec![1]).is_err());
+        }
+        for value in [
+            Value::Bytes(vec![0x30]),
+            Value::Array(vec![Value::Bytes(vec![0x30]); 2]),
+        ] {
+            let mut protected = header();
+            protected.extra.insert(CoseLabel::Int(label), value);
+            assert!(corim::Validate::valid(&protected).is_ok());
+            assert!(ProtectedCorimHeaderMap::decode_with_limits(
+                &cbor::encode(&protected).unwrap(), &cbor::DecodeLimits::default(),
+            ).is_ok());
+        }
+        let mut protected = header();
+        protected.extra.insert(CoseLabel::Text(label.to_string()), Value::Array(vec![]));
+        assert!(corim::Validate::valid(&protected).is_ok());
+        assert!(cbor::encode(&protected).is_ok());
+    }
+}
