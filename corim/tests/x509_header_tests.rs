@@ -239,7 +239,8 @@ fn raw_protected_certificate_extras_obey_the_same_cardinality_as_typed_fields() 
             assert!(SignedCorimBuilder::new(CoseAlgorithm::Esp256, payload())
                 .set_cwt_claims(CwtClaims::new("issuer"))
                 .add_protected(label, value)
-                .build_with_signature(vec![1]).is_err());
+                .build_with_signature(vec![1])
+                .is_err());
         }
         for value in [
             Value::Bytes(vec![0x30]),
@@ -249,11 +250,15 @@ fn raw_protected_certificate_extras_obey_the_same_cardinality_as_typed_fields() 
             protected.extra.insert(CoseLabel::Int(label), value);
             assert!(corim::Validate::valid(&protected).is_ok());
             assert!(ProtectedCorimHeaderMap::decode_with_limits(
-                &cbor::encode(&protected).unwrap(), &cbor::DecodeLimits::default(),
-            ).is_ok());
+                &cbor::encode(&protected).unwrap(),
+                &cbor::DecodeLimits::default(),
+            )
+            .is_ok());
         }
         let mut protected = header();
-        protected.extra.insert(CoseLabel::Text(label.to_string()), Value::Array(vec![]));
+        protected
+            .extra
+            .insert(CoseLabel::Text(label.to_string()), Value::Array(vec![]));
         assert!(corim::Validate::valid(&protected).is_ok());
         assert!(cbor::encode(&protected).is_ok());
     }
