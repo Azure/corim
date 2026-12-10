@@ -83,29 +83,92 @@ If the answer is "worse", flag it and propose follow-up.
 ### 7. No coverage-driven tests
 
 Do not write tests whose primary purpose is to push a coverage number.
-The existing `coverage_*_tests.rs` files are frozen — no new entries
-of that pattern. New tests come from new behaviors or new bugs only.
+Do not create `coverage_*_tests.rs` files. New tests come from behavior,
+contracts, invariants, or reproduced bugs.
 The unit/mock/behavior decisions made when writing a test must be
 deliberate, not derived from "this line is uncovered".
+
+### 8. Prefer enforceable feedback over agent judgment
+
+Use the following order when choosing how to prevent a class of mistakes.
+It is a preference for stronger evidence, not a requirement to deploy every
+technique for every change. Choose the simplest mechanism that checks the
+actual requirement; get agreement before adding tools or changing public APIs.
+
+1. **Codebase shape:** make the right thing easy. Prefer types, checked
+   constructors and refinement-style wrappers that make illegal states
+   unrepresentable. Refactor toward deep modules with clear ownership and
+   boundaries rather than exposing internal state or adding parallel paths.
+   For repo-wide structural changes, use syntax-aware refactoring/codemods,
+   not textual find-and-replace. Remove proven dead code; obtain migration
+   approval before deleting public or intentionally supported legacy APIs.
+2. **Static analysis:** use Rust type checking, rustfmt and Clippy before
+   relying on review. Where recurring errors warrant it, propose focused
+   custom lints, architecture/import-boundary and dependency checks, or
+   dead-code/unused-export checks. Public reachability is not proof of use;
+   do not delete exports based only on compiler silence or search results.
+3. **Behavioral tests:** favor integration/end-to-end and contract tests at
+   the real public/wire/CLI boundary. Use unit tests for isolated algorithms,
+   not as a substitute for end-to-end behavior. Use reviewed golden/expect
+   snapshots for stable output, properties/fuzzing for codec invariants,
+   differential/model-based tests for independent oracles, and targeted
+   mutation testing to check whether tests detect the intended bug.
+   Keep counterexamples and seeds; do not blindly regenerate golden outputs.
+4. **Formal methods:** consider small TLA+ state models, Lean/Coq proofs,
+   Z3/SMT checks or executable contracts when an important invariant needs
+   stronger evidence than examples. State assumptions and the link to the
+   real implementation; a model or bounded solver run is not a proof of
+   code it does not cover. Do not add a proof toolchain without a concrete
+   property and agreed maintenance cost.
+5. **Runtime evidence:** enforce fallible boundary checks and internal
+   invariants without adding input-triggerable panics. For stateful failures,
+   consider deterministic simulation, record/replay and reproducible traces.
+   Observability, feature flags and canaries belong at applicable host/service
+   boundaries; preserve this library's `no_std` and no-crypto contracts and
+   never log secret material or whole attestation documents by default.
+6. **Feedback loop:** keep CI gates fast, reproducible and usable by agents.
+   Use locked dependencies, pinned action code and explicit toolchain inputs;
+   distinguish rolling compatibility jobs from pinned release builds.
+   Prefer focused local checks before full gates, reusable hermetic fixtures,
+   and isolated/mocked publication tests. Never assume a shared host is a
+   sandbox. Describe eval/gate failures and retain actionable evidence.
+7. **Agent judgment:** reserve rules, skills, prompts and code review for
+   trade-offs, specification ambiguity and gaps not decided by the tools.
+   For a recurring review finding, propose moving prevention earlier in this
+   hierarchy instead of adding another prose-only warning.
+
+When reviewing, distinguish reproduced defects, unenforced contracts and
+optional investments. Cite the boundary, evidence and recommended prevention;
+do not equate absence of fuzzing, formal proofs or tracing with a defect.
+Report which checks ran and their scope; do not claim guarantees from a
+green coverage percentage or from a successful model alone.
 
 ---
 
 ## Project overview
 
 A Rust implementation of Concise Reference Integrity Manifest (CoRIM) per
-[draft-ietf-rats-corim-11](https://www.ietf.org/archive/id/draft-ietf-rats-corim-11.html).
+[draft-ietf-rats-corim-12](https://www.ietf.org/archive/id/draft-ietf-rats-corim-12.html).
 Three crates in a workspace: `corim` (library), `corim-macros` (proc-macro
 derives), `corim-cli` (CLI tool). Zero external CBOR dependencies — uses an
 in-house minimal encoder/decoder.
 
 ## Specification references
 
-- **Primary spec**: draft-ietf-rats-corim-11 (CoRIM, CoMID, CoTL)
-- **CBOR**: RFC 8949 (STD 94), deterministic encoding per §4.2.1
-- **COSE**: RFC 9052 (STD 96), specifically COSE_Sign1 (§4)
+- **Primary spec**: draft-ietf-rats-corim-12 (CoRIM, CoMID, CoTL)
+- **CBOR**: RFC 8949 (STD 94). Distinguish core deterministic encoding
+  (§4.2.1) from length-first map ordering (§4.2.3). The current encoder
+  uses length-first ordering and always writes f64; repeatable output and
+  successful round trips alone do not establish core-deterministic compliance.
+  Changes to ordering or preferred float width require a wire-compatibility
+  decision, independent oracle tests, and an audit of signing/comparison paths.
+- **COSE**: RFC 9052 (STD 96), COSE_Sign1 and COSE_Sign (§4)
 - **CoSWID**: RFC 9393
 - **CWT Claims**: RFC 8392 / RFC 9597
-- **COSE Hash Envelope**: draft-ietf-cose-hash-envelope
+- **COSE Hash Envelope**: RFC 9995
+
+Use [RFC_REFERENCES.md](../RFC_REFERENCES.md) for implemented scope and
+[README.md](../README.md) for current public-API migration guidance.
 
 Always cite the specific RFC/draft section in doc-comments and constant
 definitions (e.g., `/// Per RFC 9052 §4.4`).
@@ -134,22 +197,23 @@ constants in `tags.rs`, grouped by map type with comments matching the IANA
 registry section.
 
 ```rust
-// CoRIM Map keys (§12.3)
+// CoRIM Map keys (§11.3)
 pub const CORIM_KEY_ID: i64 = 0;
 pub const CORIM_KEY_TAGS: i64 = 1;
 ```
 
-### COSE / CWT constants (`types/signed.rs`)
+### COSE / CWT constants (`types/signed/`)
 
-COSE header labels and CWT claim keys live at the top of `signed.rs`, before
-any type definitions. COSE headers are `pub const COSE_HEADER_*: i64`.
-CWT claim keys are `const CWT_CLAIM_*: i64` (crate-private, since they are
-a different namespace from COSE headers despite overlapping numeric values).
+COSE header labels live in `signed/header.rs` and `signed/x509.rs`; CWT
+claim keys live in `signed/cwt.rs`, re-exported by `signed/mod.rs`.
+COSE headers are `pub const COSE_HEADER_*: i64`; CWT keys are
+`pub const CWT_CLAIM_*: i64`. Keep their namespaces distinct despite
+overlapping numeric values.
 String protocol constants use descriptive names:
 
 ```rust
 pub const COSE_HEADER_ALG: i64 = 1;       // RFC 9052
-const CWT_CLAIM_ISS: i64 = 1;             // RFC 8392 §4
+pub const CWT_CLAIM_ISS: i64 = 1;         // RFC 8392 §4
 pub const CORIM_CONTENT_TYPE: &str = "application/rim+cbor";
 const SIG_STRUCTURE1_CONTEXT: &str = "Signature1";  // RFC 9052 §4.4
 ```
@@ -198,6 +262,8 @@ Ok(n as i64)
 
 Structs that map to CDDL `{ ... }` maps use `CborSerialize`/`CborDeserialize`
 derives with `#[cbor(key = N)]` attributes. Keys MUST be in ascending order.
+Ascending modeled keys are a source-layout convention, not a substitute for
+testing the encoder's full integer/text/compound-key ordering contract.
 
 ```rust
 #[derive(CborSerialize, CborDeserialize)]
@@ -232,7 +298,7 @@ impl<'de> Deserialize<'de> for MyTypeChoice {
 Every `match` MUST have a catch-all `_ => Err(...)` arm. Never silently
 accept unexpected input.
 
-### Hand-written serde for CBOR maps (signed.rs pattern)
+### Hand-written serde for CBOR maps (`signed/header.rs` pattern)
 
 When a map has dynamic/extensible keys (e.g., COSE headers, CWT claims),
 use hand-written serde with `Value::Map` iteration and named constant
@@ -307,7 +373,9 @@ break trait-object usage. The `String` return is bridged to
 
 ### Rules
 
-- All public functions return `Result`. No `panic!`, `unwrap()`, or
+- Fallible public operations return `Result`; optional absence uses `Option`,
+  while infallible accessors/predicates return their values directly.
+  No `panic!`, `unwrap()`, or
   `expect()` in non-test code unless provably safe (guarded by a prior
   length check — document with a comment).
 - Serde impls use `serde::de::Error::custom(...)` / `serde::ser::Error::custom(...)`.
@@ -322,8 +390,8 @@ Every public enum MUST have `#[non_exhaustive]` for semver safety.
 
 ### `#[must_use]` on all builder structs
 
-Every builder struct (`ComidBuilder`, `CotlBuilder`, `CorimBuilder`,
-`SignedCorimBuilder`) MUST have `#[must_use]`.
+Every builder struct (including `MultiSignedCorimBuilder`) MUST have
+`#[must_use]`.
 
 ### Derive traits
 
@@ -362,11 +430,12 @@ The builder caches the protected header bytes after the first
 `to_be_signed()` call. Any setter that modifies the protected header MUST
 set `self.cached_protected_bytes = None`.
 
-## Signed CoRIM patterns (`types/signed.rs`)
+## Signed CoRIM patterns (`types/signed/`)
 
 ### Architecture: no crypto dependency
 
-The crate parses, validates, and constructs `#6.18(COSE_Sign1-corim)`
+The crate parses, validates, and constructs `#6.18(COSE_Sign1-corim)` and
+`#6.98(COSE_Sign-corim)`
 structures but does NOT perform cryptographic signature operations. The
 caller:
 1. Calls `to_be_signed()` / `to_be_signed_detached()` to get TBS bytes
@@ -375,10 +444,17 @@ caller:
 
 ### Protected header bytes preservation
 
-`CoseSign1Corim.protected_header_bytes` stores the exact `bstr` from the
-COSE structure. This is the bytes that go into `Sig_structure1` for
-verification. NEVER re-encode the protected header — always use the
-original bytes.
+Protected state is private: use `protected()` and `protected_header_bytes()`.
+These exact bytes go into the RFC 9052 TBS. Multi-signature TBS includes
+both body and indexed signer protected bytes. NEVER re-encode them for
+verification. Generic document consumers match `SignedEnvelope::{Sign1, Sign}`;
+Sign1-specific APIs remain available without assuming tag 98 is tag 18.
+
+X.509 arrays require at least two certificates; use `CoseX509::Single` for
+one certificate. `end_entity()` returns `Option`; raw header values use the
+checked `CoseX509::from_value` decoder. Validate modeled labels even when
+supplied through raw extras or the unprotected bucket. Diagnostics collect
+each error; strict validation may fail fast.
 
 ### Attached vs detached payload
 
@@ -399,7 +475,7 @@ string, then decode the inner CBOR.
 `CWT-Claims` (key 15) is directly a CBOR map (NOT bstr-wrapped). Use
 `cbor::value::from_value()` to deserialize from the `Value` tree.
 
-### Validation rules for protected header (§4.2.1)
+### Validation rules for protected header (§4.2.2.1)
 
 1. `alg` (key 1) MUST be present
 2. At least one of `corim-meta` (key 8) or `CWT-Claims` (key 15) MUST be
@@ -408,7 +484,7 @@ string, then decode the inner CBOR.
 4. Hash-envelope mode: `payload_preimage_content_type` (key 259) MUST be
    present
 5. When both `corim-meta` and `CWT-Claims` are present:
-   `signer-name` == `iss` (§4.2.1 consistency)
+   `signer-name` == `iss` (§4.2.2.1 consistency)
 
 ## File organization
 
@@ -426,16 +502,19 @@ corim/src/
     corim.rs          — CorimMap, ConciseTagChoice, CorimLocator, etc.
     comid.rs          — ComidTag (thin wrapper)
     environment.rs    — ClassMap, EnvironmentMap
-    measurement.rs    — SvnChoice, FlagsMap, Digest, etc.
+    measurement.rs    — SvnChoice, Digest, measurement maps, etc.
+    flags.rs          — typed Flag-keyed map preserving extension paths
+    matcher.rs        — separate integer/float and other primitive matchers
     triples.rs        — 9 triple types, TriplesMap
     coswid.rs         — ConciseSwidTag, SwidEntity, SwidLink
-    signed.rs         — CoseSign1Corim, CwtClaims, SignedCorimBuilder
+    signed/           — Sign1/Sign envelopes, headers, claims, builders, validation
   json/               — optional JSON conversion (feature-gated)
 ```
 
 ## Testing conventions
 
-- Tests live in `corim/tests/*.rs` (integration test files)
+- Library integration tests live in `corim/tests/*.rs`; CLI end-to-end tests
+  live in `corim-cli/tests/*.rs`. Reuse `scripts/tests/` for workflow contracts.
 - Name test files by feature: `signed_corim_tests.rs`, `cddl_conformance_tests.rs`
 - Every `Deserialize` error path needs a negative test
 - Builder tests cover all constraint violations
