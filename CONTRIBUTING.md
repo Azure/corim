@@ -60,13 +60,19 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 > **⚠️ Before every commit and push**, run:
 > ```bash
 > cargo fmt --all && \
->   cargo clippy --workspace -- -D warnings && \
->   RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps && \
->   cargo test --workspace
+>   cargo clippy --locked --workspace -- -D warnings && \
+>   RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps && \
+>   cargo test --locked --workspace
 > ```
 > The CI pipeline rejects any formatting diffs, clippy warnings, or
 > rustdoc warnings. The pre-commit hook automates the fmt + clippy + doc
 > checks.
+
+Dependency-resolving CI gates use `--locked` so they fail rather than
+silently updating `Cargo.lock`. The workflow contract regression
+`bash scripts/tests/ci-contract-tests.sh` checks this independently of
+formatting and behavioral tests. Run intentional dependency updates as
+separate manifest/lockfile changes.
 
 ### Coding Guidelines
 

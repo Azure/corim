@@ -87,6 +87,7 @@ jobs:
       - name: Test release packaging and publishing without uploads
         run: |
           bash scripts/tests/action-pinning-tests.sh
+          bash scripts/tests/ci-contract-tests.sh
           bash scripts/tests/publish-crate-tests.sh
           bash scripts/tests/release-packaging-tests.sh
 
@@ -112,10 +113,10 @@ jobs:
           key: ${{ runner.os }}-cargo-clippy-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Clippy (workspace, all features)
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
       - name: Clippy (corim, no-default-features)
-        run: cargo clippy -p corim --lib --no-default-features -- -D warnings
+        run: cargo clippy --locked -p corim --lib --no-default-features -- -D warnings
 
   docs:
     name: Documentation
@@ -129,7 +130,7 @@ jobs:
           toolchain: stable
 
       - name: Build docs
-        run: cargo doc --workspace --no-deps
+        run: cargo doc --locked --workspace --no-deps
         env:
           RUSTDOCFLAGS: "-D warnings"
 
@@ -164,6 +165,6 @@ jobs:
 
       - name: Run tests and check coverage threshold
         run: |
-          cargo llvm-cov --workspace --features json \
+          cargo llvm-cov --locked --workspace --features json \
             --ignore-filename-regex '(corim-cli/|corim-macros/|src/lib\.rs$)' \
             --fail-under-lines 70

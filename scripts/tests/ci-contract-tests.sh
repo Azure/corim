@@ -18,6 +18,7 @@ awk '
         command = ""
     }
     FNR == 1 { check_command() }
+    /^[[:space:]]*#/ { next }
     {
         if (command == "") start = FNR
         line = $0
