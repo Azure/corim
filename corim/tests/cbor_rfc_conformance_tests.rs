@@ -310,6 +310,75 @@ fn deterministic_map_key_order_preserved() {
     );
 }
 
+#[test]
+fn core_deterministic_keys_follow_rfc8949_4_2_1_not_length_first() {
+    let keys = vec![
+        Value::Integer(10), Value::Integer(100), Value::Integer(-1),
+        Value::Text("z".into()), Value::Text("aa".into()),
+        Value::Array(vec![Value::Integer(100)]),
+        Value::Array(vec![Value::Integer(-1)]), Value::Bool(false),
+    ];
+    let expected = vec![
+        0xa8, 0x0a, 0xf6, 0x18, 0x64, 0xf6, 0x20, 0xf6,
+        0x61, 0x7a, 0xf6, 0x62, 0x61, 0x61, 0xf6,
+        0x81, 0x18, 0x64, 0xf6, 0x81, 0x20, 0xf6, 0xf4, 0xf6,
+    ];
+    for keys in [keys.clone(), keys.into_iter().rev().collect()] {
+        assert_eq!(enc(&Value::Map(keys.into_iter().map(|key| (key, Value::Null)).collect())), expected);
+    }
+}
+
+#[test]
+fn preferred_float_bytes_match_rfc8949_appendix_a() {
+    for (number, expected) in [
+        (0.0, vec![0xf9, 0x00, 0x00]),
+        (-0.0, vec![0xf9, 0x80, 0x00]),
+        (1.0, vec![0xf9, 0x3c, 0x00]),
+        (1.5, vec![0xf9, 0x3e, 0x00]),
+        (65504.0, vec![0xf9, 0x7b, 0xff]),
+        (5.960_464_477_539_063e-8, vec![0xf9, 0x00, 0x01]),
+        (0.000_061_035_156_25, vec![0xf9, 0x04, 0x00]),
+        (100_000.0, vec![0xfa, 0x47, 0xc3, 0x50, 0x00]),
+        (1_000_000.5, vec![0xfa, 0x49, 0x74, 0x24, 0x08]),
+        (1.1, vec![0xfb, 0x3f, 0xf1, 0x99, 0x99, 0x99, 0x99, 0x99, 0x9a]),
+        (f64::INFINITY, vec![0xf9, 0x7c, 0x00]),
+        (f64::NEG_INFINITY, vec![0xf9, 0xfc, 0x00]),
+    ] {
+        assert_eq!(enc(&Value::Float(number)), expected, "{number:?}");
+        let Value::Float(decoded) = dec(&expected) else { panic!("float") };
+        assert_eq!(decoded.to_bits(), number.to_bits());
+    }
+}
+
+#[test]
+fn every_finite_half_float_and_infinity_reencode_in_half_precision() {
+    for bits in 0..=u16::MAX {
+        if bits & 0x7c00 == 0x7c00 && bits & 0x03ff != 0 { continue; }
+        let [high, low] = bits.to_be_bytes();
+        let bytes = [0xf9, high, low];
+        assert_eq!(enc(&dec(&bytes)), bytes, "half {bits:04x}");
+    }
+}
+
+#[test]
+fn float_width_boundaries_do_not_round_and_nan_payloads_remain_distinct() {
+    for number in [
+        f64::from_bits(1), f64::MAX, f64::MIN_POSITIVE,
+        f64::from(1.0_f32) + f64::EPSILON,
+        f64::from(f32::from_bits(1)),
+        f64::from(f32::MAX),
+        f64::from_bits(0x7ff8_0000_0000_0001),
+        f64::from_bits(0xfff0_0000_0000_0001),
+    ] {
+        let bytes = enc(&Value::Float(number));
+        let Value::Float(decoded) = dec(&bytes) else { panic!("float") };
+        assert_eq!(decoded.to_bits(), number.to_bits());
+        if number.is_nan() { assert_eq!(bytes[0], 0xfb); }
+    }
+    assert_eq!(enc(&Value::Float(f64::from(f32::from_bits(1))))[0], 0xfa);
+    assert_eq!(enc(&Value::Float(1.0 + f64::EPSILON))[0], 0xfb);
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // §3.1 — Major type decoding
 // ═══════════════════════════════════════════════════════════════════════════
