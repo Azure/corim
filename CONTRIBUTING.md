@@ -74,6 +74,12 @@ silently updating `Cargo.lock`. The workflow contract regression
 formatting and behavioral tests. Run intentional dependency updates as
 separate manifest/lockfile changes.
 
+CI also enforces `deny.toml` using cargo-deny **0.19.0**, installed with its
+locked dependencies on Rust **1.99.0**. Run `cargo deny --locked check` locally.
+The advisory database is intentionally refreshed: tool/build inputs are pinned,
+but newly disclosed dependency advisories must still fail the gate. Investigate
+failures and upgrade affected dependencies rather than adding blanket ignores.
+
 ### Coding Guidelines
 
 - Follow standard Rust idioms and naming conventions.
