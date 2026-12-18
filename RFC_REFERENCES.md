@@ -237,6 +237,13 @@ wire elements beyond `psa-cert-num`.
 | CBOR sequences | ❌ Not supported | CoRIM always has single tagged wrapper |
 | Maximum nesting depth | Bounded at 64 | Shared byte, collection and aggregate-value budgets also apply |
 
+The core-deterministic default intentionally replaces earlier 0.2.x length-first
+map sorting and always-f64 output. Only 0.1.x retains compatibility guarantees.
+Original protected/payload byte strings are opaque to envelope re-encoding and
+signature construction. RFC §4.2.1 key/float vectors, every finite binary16
+pattern, width-boundary checks and signed-envelope preservation tests enforce
+these separate contracts.
+
 ---
 
 ## CoSWID

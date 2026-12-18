@@ -14,10 +14,14 @@ fn certificate_factories_make_wire_cardinality_an_invariant() {
     let chain = CoseX509::chain(vec![vec![0x30], vec![0x31]]).unwrap();
     assert_eq!(chain.end_entity(), &[0x30]);
     assert_eq!(chain.certs(), vec![&[0x30][..], &[0x31][..]]);
-    assert_eq!(chain.to_value(), Value::Array(vec![
-        Value::Bytes(vec![0x30]), Value::Bytes(vec![0x31]),
-    ]));
+    assert_eq!(
+        chain.to_value(),
+        Value::Array(vec![Value::Bytes(vec![0x30]), Value::Bytes(vec![0x31]),])
+    );
     for certificate in [single, chain] {
-        assert_eq!(CoseX509::from_value(certificate.to_value()).unwrap(), certificate);
+        assert_eq!(
+            CoseX509::from_value(certificate.to_value()).unwrap(),
+            certificate
+        );
     }
 }

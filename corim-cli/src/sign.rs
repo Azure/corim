@@ -293,10 +293,13 @@ fn run_prepare_impl(args: PrepareArgs) -> Result<(), String> {
     if !args.x5chain.is_empty() {
         let certs = load_certs(&args.x5chain)?;
         let x5chain = if certs.len() == 1 {
-            // Safe: length checked to be exactly 1 immediately above.
-            CoseX509::Single(certs.into_iter().next().expect("certs.len() == 1"))
+            let certificate = certs
+                .into_iter()
+                .next()
+                .ok_or("certificate chain is empty")?;
+            CoseX509::single(certificate)
         } else {
-            CoseX509::Chain(certs)
+            CoseX509::chain(certs).map_err(|error| error.to_string())?
         };
         builder = builder.x5chain(x5chain);
     }

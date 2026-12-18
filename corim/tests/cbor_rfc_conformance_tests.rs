@@ -290,8 +290,7 @@ fn deterministic_length_encoding() {
 
 #[test]
 fn deterministic_map_key_order_preserved() {
-    // Our encoder preserves insertion order. The derive macro emits keys
-    // in ascending order. Verify the bytes match the insertion order.
+    // This integer subset has the same source and encoded-key order.
     let map = Value::Map(vec![
         (Value::Integer(0), Value::Text("a".into())),
         (Value::Integer(1), Value::Text("b".into())),

@@ -28,8 +28,8 @@ use super::super::measurement::DigestAlg;
 use super::algorithm::CoseAlgorithm;
 use super::cwt::{CwtClaims, NumericDate, CWT_CLAIM_EXP, CWT_CLAIM_NBF, CWT_CLAIM_SUB};
 use super::x509::{
-    deserialize_cose_cert_hash, deserialize_cose_x509, serialize_cose_x509, CoseCertHash, CoseX509,
-    COSE_HEADER_KID, COSE_HEADER_X5BAG, COSE_HEADER_X5CHAIN, COSE_HEADER_X5T, COSE_HEADER_X5U,
+    deserialize_cose_cert_hash, deserialize_cose_x509, CoseCertHash, CoseX509, COSE_HEADER_KID,
+    COSE_HEADER_X5BAG, COSE_HEADER_X5CHAIN, COSE_HEADER_X5T, COSE_HEADER_X5U,
 };
 use super::CoseLabel;
 use crate::cbor;
@@ -121,9 +121,6 @@ impl ProtectedCorimHeaderMap {
     }
 
     fn validate_x509_headers(&self) -> Result<(), String> {
-        for certificates in self.x5chain.iter().chain(self.x5bag.iter()) {
-            certificates.valid()?;
-        }
         for label in [COSE_HEADER_X5CHAIN, COSE_HEADER_X5BAG] {
             if let Some(value) = self.extra.get(&CoseLabel::Int(label)) {
                 CoseX509::from_value(value.clone()).map_err(|error| error.to_string())?;
@@ -358,16 +355,10 @@ impl Serialize for ProtectedCorimHeaderMap {
             map.serialize_entry(&COSE_HEADER_KID, &kid_val)?;
         }
         if let Some(ref x5bag) = self.x5bag {
-            map.serialize_entry(
-                &COSE_HEADER_X5BAG,
-                &serialize_cose_x509(x5bag).map_err(serde::ser::Error::custom)?,
-            )?;
+            map.serialize_entry(&COSE_HEADER_X5BAG, &x5bag.to_value())?;
         }
         if let Some(ref x5chain) = self.x5chain {
-            map.serialize_entry(
-                &COSE_HEADER_X5CHAIN,
-                &serialize_cose_x509(x5chain).map_err(serde::ser::Error::custom)?,
-            )?;
+            map.serialize_entry(&COSE_HEADER_X5CHAIN, &x5chain.to_value())?;
         }
         if let Some(ref x5t) = self.x5t {
             let alg_val = match &x5t.hash_alg {

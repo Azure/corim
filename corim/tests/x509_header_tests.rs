@@ -97,27 +97,18 @@ fn short_x509_arrays_reject_in_both_header_buckets_and_envelopes() {
 }
 
 #[test]
-fn builders_reject_manually_constructed_short_chains() {
+fn checked_factories_reject_short_chains_before_they_reach_builders() {
     for length in [0, 1] {
-        let chain = CoseX509::Chain(vec![vec![0x30]; length]);
-        assert!(SignedCorimBuilder::new(CoseAlgorithm::Esp256, payload())
-            .set_cwt_claims(CwtClaims::new("issuer"))
-            .x5chain(chain.clone())
-            .build_with_signature(vec![1])
-            .is_err());
-        let mut protected = header();
-        protected.x5bag = Some(chain);
-        assert!(cbor::encode(&protected).is_err());
-        assert!(corim::Validate::valid(&protected).is_err());
+        assert!(CoseX509::chain(vec![vec![0x30]; length]).is_err());
     }
 }
 
 #[test]
-fn manually_constructed_empty_chain_has_no_leaf_instead_of_panicking() {
-    let chain = CoseX509::Chain(vec![]);
-    assert!(std::panic::catch_unwind(|| chain.end_entity()).is_ok());
-    assert_eq!(chain.end_entity(), None);
-    assert_eq!(CoseX509::Single(vec![0x30]).end_entity(), Some(&[0x30][..]));
+fn every_constructible_certificate_value_has_a_first_certificate() {
+    let single = CoseX509::single(vec![0x30]);
+    let chain = CoseX509::chain(vec![vec![0x30], vec![0x31]]).unwrap();
+    assert_eq!(single.end_entity(), &[0x30]);
+    assert_eq!(chain.end_entity(), &[0x30]);
 }
 
 #[test]
@@ -132,7 +123,7 @@ fn public_value_decoder_handles_unprotected_certificates_and_rejects_wrong_shape
     }
     assert_eq!(
         CoseX509::from_value(Value::Bytes(vec![0x30])).unwrap(),
-        CoseX509::Single(vec![0x30])
+        CoseX509::single(vec![0x30])
     );
     let bytes = wire(
         COSE_HEADER_X5CHAIN,
@@ -148,10 +139,7 @@ fn public_value_decoder_handles_unprotected_certificates_and_rejects_wrong_shape
         .unwrap()
         .1
         .clone();
-    assert_eq!(
-        CoseX509::from_value(value).unwrap().end_entity(),
-        Some(&[0x30][..])
-    );
+    assert_eq!(CoseX509::from_value(value).unwrap().end_entity(), &[0x30]);
 }
 
 #[test]

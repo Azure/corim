@@ -452,8 +452,10 @@ both body and indexed signer protected bytes. NEVER re-encode them for
 verification. Generic document consumers match `SignedEnvelope::{Sign1, Sign}`;
 Sign1-specific APIs remain available without assuming tag 98 is tag 18.
 
-X.509 arrays require at least two certificates; use `CoseX509::Single` for
-one certificate. `end_entity()` returns `Option`; raw header values use the
+X.509 arrays require at least two certificates; use `CoseX509::single` for
+one certificate and checked `CoseX509::chain` for arrays. Private first/rest
+storage makes empty sequences unrepresentable; `end_entity()` is infallible.
+Raw header values use the
 checked `CoseX509::from_value` decoder. Validate modeled labels even when
 supplied through raw extras or the unprotected bucket. Diagnostics collect
 each error; strict validation may fail fast.

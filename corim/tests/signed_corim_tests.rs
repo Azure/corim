@@ -943,7 +943,7 @@ fn signed_corim_builder_with_x509_header_fields() {
 
     let mut builder = SignedCorimBuilder::new(-7, corim_bytes)
         .set_cwt_claims(CwtClaims::new("X509 Test"))
-        .x5chain(CoseX509::Chain(vec![leaf.clone(), issuer.clone()]))
+        .x5chain(CoseX509::chain(vec![leaf.clone(), issuer.clone()]).unwrap())
         .kid(vec![0x01, 0x02, 0x03])
         .x5t(x5t.clone());
 
@@ -953,7 +953,7 @@ fn signed_corim_builder_with_x509_header_fields() {
     let signed = decode_signed_corim(&signed_bytes).unwrap();
     assert_eq!(
         signed.protected().x5chain,
-        Some(CoseX509::Chain(vec![leaf, issuer]))
+        Some(CoseX509::chain(vec![leaf, issuer]).unwrap())
     );
     assert_eq!(signed.protected().kid, Some(vec![0x01, 0x02, 0x03]));
     assert_eq!(signed.protected().x5t, Some(x5t));
@@ -1686,16 +1686,16 @@ fn cose_algorithm_into_i64_and_back() {
 
 #[test]
 fn cose_x509_single_exposes_one_cert() {
-    let x = CoseX509::Single(vec![0x30, 0x82, 0x01]);
+    let x = CoseX509::single(vec![0x30, 0x82, 0x01]);
     assert_eq!(x.certs().len(), 1);
-    assert_eq!(x.end_entity(), Some(&[0x30, 0x82, 0x01][..]));
+    assert_eq!(x.end_entity(), &[0x30, 0x82, 0x01]);
 }
 
 #[test]
 fn cose_x509_chain_exposes_all_with_first_as_end_entity() {
-    let x = CoseX509::Chain(vec![vec![0x30, 0x01], vec![0x30, 0x02], vec![0x30, 0x03]]);
+    let x = CoseX509::chain(vec![vec![0x30, 0x01], vec![0x30, 0x02], vec![0x30, 0x03]]).unwrap();
     assert_eq!(x.certs().len(), 3);
-    assert_eq!(x.end_entity(), Some(&[0x30, 0x01][..]));
+    assert_eq!(x.end_entity(), &[0x30, 0x01]);
 }
 
 // ===========================================================================
@@ -1725,8 +1725,8 @@ fn coverage_header_with_meta() -> ProtectedCorimHeaderMap {
 fn protected_header_with_x509_fields_round_trip() {
     let mut header = coverage_header_with_meta();
     header.kid = Some(vec![0x01, 0x02, 0x03]);
-    header.x5bag = Some(CoseX509::Single(vec![0x30, 0x82]));
-    header.x5chain = Some(CoseX509::Chain(vec![vec![0x30, 0x01], vec![0x30, 0x02]]));
+    header.x5bag = Some(CoseX509::single(vec![0x30, 0x82]));
+    header.x5chain = Some(CoseX509::chain(vec![vec![0x30, 0x01], vec![0x30, 0x02]]).unwrap());
     header.x5t = Some(CoseCertHash {
         hash_alg: corim::types::DigestAlg::Int(1),
         hash_value: vec![0xAA; 32],
