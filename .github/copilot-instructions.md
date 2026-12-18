@@ -157,11 +157,13 @@ in-house minimal encoder/decoder.
 
 - **Primary spec**: draft-ietf-rats-corim-12 (CoRIM, CoMID, CoTL)
 - **CBOR**: RFC 8949 (STD 94). Distinguish core deterministic encoding
-  (§4.2.1) from length-first map ordering (§4.2.3). The current encoder
-  uses length-first ordering and always writes f64; repeatable output and
-  successful round trips alone do not establish core-deterministic compliance.
-  Changes to ordering or preferred float width require a wire-compatibility
-  decision, independent oracle tests, and an audit of signing/comparison paths.
+  (§4.2.1) from length-first map ordering (§4.2.3). Encode map keys
+  lexicographically by their encoded bytes and floats at the shortest exact
+  width. Preserve signed zero and binary64 NaN identity (§4.2.2); never replace
+  float values with integers. Independent RFC vectors, not round trips alone,
+  establish the encoding contract. Original signed byte strings remain opaque.
+  The approved 0.2.x migration may change newly encoded bytes; only 0.1.x
+  carries a backward-compatibility commitment.
 - **COSE**: RFC 9052 (STD 96), COSE_Sign1 and COSE_Sign (§4)
 - **CoSWID**: RFC 9393
 - **CWT Claims**: RFC 8392 / RFC 9597

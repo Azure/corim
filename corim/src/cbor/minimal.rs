@@ -6,12 +6,12 @@
 //! Implements the subset of CBOR needed by CoRIM:
 //! - Major types 0–5 (unsigned int, negative int, byte string, text string, array, map)
 //! - Major type 6 (semantic tags)
-//! - Major type 7 (simple values: false, true, null, float64)
+//! - Major type 7 (simple values: false, true, null, float16/32/64)
 //! - Deterministic encoding per RFC 8949 §4.2.1
+//! - Preserve binary64 NaN sign/payload/signaling bits per §4.2.2
 //!
 //! Does **not** support:
 //! - Indefinite-length encoding
-//! - Half/single precision floats
 //! - Simple values other than false/true/null
 
 use super::{DecodeBudget, DecodeLimits};
@@ -96,9 +96,7 @@ pub fn encode_value(w: &mut Vec<u8>, val: &super::value::Value) -> Result<(), En
                     Ok((key_bytes, value))
                 })
                 .collect::<Result<_, EncodeError>>()?;
-            items.sort_by(|(left, _), (right, _)| {
-                left.len().cmp(&right.len()).then_with(|| left.cmp(right))
-            });
+            items.sort_by(|(left, _), (right, _)| left.cmp(right));
 
             encode_head(w, c::MAJOR_MAP, items.len() as u64);
             for (key_bytes, value) in items {
@@ -114,14 +112,54 @@ pub fn encode_value(w: &mut Vec<u8>, val: &super::value::Value) -> Result<(), En
         Value::Bool(false) => w.push(c::BYTE_FALSE),
         Value::Null => w.push(c::BYTE_NULL),
         Value::Float(f) => {
-            let b = f.to_bits().to_be_bytes();
-            let mut buf = [0u8; 9];
-            buf[0] = c::BYTE_FLOAT64;
-            buf[1..9].copy_from_slice(&b);
-            w.extend_from_slice(&buf);
+            encode_float(w, *f);
         }
     }
     Ok(())
+}
+
+fn encode_float(w: &mut Vec<u8>, value: f64) {
+    // Narrow only when widening recovers every bit, including the zero sign.
+    // NaN identity belongs to the lossless value model, so retain its bits.
+    let single = value as f32;
+    if !value.is_nan() && f64::from(single).to_bits() == value.to_bits() {
+        if let Some(half) = exact_half(single) {
+            w.push((c::MAJOR_SIMPLE << 5) | c::FLOAT_HALF);
+            w.extend_from_slice(&half.to_be_bytes());
+        } else {
+            w.push((c::MAJOR_SIMPLE << 5) | c::FLOAT_SINGLE);
+            w.extend_from_slice(&single.to_be_bytes());
+        }
+    } else {
+        w.push(c::BYTE_FLOAT64);
+        w.extend_from_slice(&value.to_bits().to_be_bytes());
+    }
+}
+
+/// Return an exact binary16 representation, without rounding (RFC 8949 §4.2.1).
+fn exact_half(value: f32) -> Option<u16> {
+    let bits = value.to_bits();
+    let sign = u16::try_from((bits >> 16) & 0x8000).ok()?;
+    let exponent = i32::try_from((bits >> 23) & 0xff).ok()? - 127;
+    let fraction = bits & 0x007f_ffff;
+    if bits & 0x7fff_ffff == 0 {
+        return Some(sign);
+    }
+    if exponent == 128 && fraction == 0 {
+        return Some(sign | 0x7c00);
+    }
+    if (-14..=15).contains(&exponent) && fraction & 0x1fff == 0 {
+        let exponent = u16::try_from(exponent + 15).ok()?;
+        return Some(sign | (exponent << 10) | u16::try_from(fraction >> 13).ok()?);
+    }
+    if (-24..=-15).contains(&exponent) {
+        let shift = u32::try_from(-exponent - 1).ok()?;
+        let significand = 0x0080_0000 | fraction;
+        if significand & ((1 << shift) - 1) == 0 {
+            return Some(sign | u16::try_from(significand >> shift).ok()?);
+        }
+    }
+    None
 }
 
 /// Encoder-only error (value outside CBOR representable range).

@@ -8,6 +8,17 @@ versions.
 
 ## [Unreleased]
 
+### Encoding compatibility notice (0.2.x)
+
+New CBOR output now uses RFC 8949 §4.2.1 core deterministic encoding:
+lexicographic encoded-key ordering (not length-first) and the shortest exact
+float width. Signed zero and the integer/float distinction are retained.
+Binary64 NaN identity remains binary64 per the explicit §4.2.2 policy.
+This intentionally changes some newly encoded bytes within 0.2.x; only 0.1.x
+has a backward-compatibility commitment. Decoding still accepts non-preferred
+CBOR, and original protected-header/payload byte strings are never normalized
+when verifying or re-encoding existing signed envelopes.
+
 ### Fixed
 
 - Enforce RFC 9360 §2 `COSE_X509` cardinality for `x5chain` and `x5bag`

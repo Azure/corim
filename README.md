@@ -243,7 +243,8 @@ library is needed.
 
 **Limitations** (none affect CoRIM functionality):
 - No indefinite-length encoding (rejected on decode; CoRIM uses definite only)
-- Float encoding always uses float64 (CoRIM rarely uses floats)
+- Floats encode at the shortest exact binary16/32/64 width; binary64 NaN
+  sign/payload/signaling bits remain unchanged rather than canonicalized
 - No CBOR simple values beyond false/true/null (not used in CoRIM)
 - Nesting depth limited by call stack (~100+ levels; CoRIM is typically 5–10)
 

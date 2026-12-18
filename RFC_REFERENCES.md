@@ -221,17 +221,18 @@ wire elements beyond `psa-cert-num`.
 | Section | Topic | Status | Rust Module |
 |---------|-------|--------|-------------|
 | §3.1 | Major types 0–7 | ✅ Types 0–6 + simple values from type 7 | `cbor/minimal.rs` |
-| §3.3 | Floating-point | ✅ Decode f16/f32/f64; encode always f64 | `cbor/minimal.rs` |
+| §3.3 | Floating-point | ✅ Decode f16/f32/f64; encode shortest exact width | `cbor/minimal.rs` |
 | §3.4.2 | Epoch-based date/time (`#6.1`) | ✅ Full | `types/common.rs` → `CborTime` |
 | §3.4.5.3 | URI (`#6.32(tstr)`, as used by RFC 8610 Appendix D) | ✅ Encode tagged; decode tagged and legacy bare text | `types/uri.rs` |
-| §4.2.1 | Core Deterministic Encoding | ✅ Full — shortest integer form + canonical map key ordering | `cbor/minimal.rs` → `encode_head`, `encode_value` |
+| §4.2.1 | Core Deterministic Encoding | ✅ Shortest arguments, lexicographic encoded-key ordering, shortest exact float width | `cbor/minimal.rs` → `encode_head`, `encode_value` |
+| §4.2.2 | Additional float policy | Preserve signed zero, integer/float distinction and binary64 NaN sign/payload/signaling bits | `cbor/minimal.rs` → `encode_float` |
 
 #### Documented Limitations
 
 | Feature | Status | Impact |
 |---------|--------|--------|
 | Indefinite-length encoding | ❌ Rejected on decode | CoRIM CDDL uses definite-length only |
-| Float encode precision | Always f64 | CWT NumericDates and draft-12 float matchers retain their numeric domain |
+| NaN representation | Retain binary64 identity, not a single canonical NaN | Lossless JSON and baseline bit identity remain intact |
 | Simple values >23 (except false/true/null) | ❌ Rejected | Not used in CoRIM |
 | CBOR sequences | ❌ Not supported | CoRIM always has single tagged wrapper |
 | Maximum nesting depth | Bounded at 64 | Shared byte, collection and aggregate-value budgets also apply |
