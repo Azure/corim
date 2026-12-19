@@ -60,13 +60,25 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 > **⚠️ Before every commit and push**, run:
 > ```bash
 > cargo fmt --all && \
->   cargo clippy --workspace -- -D warnings && \
->   RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps && \
->   cargo test --workspace
+>   cargo clippy --locked --workspace -- -D warnings && \
+>   RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps && \
+>   cargo test --locked --workspace
 > ```
 > The CI pipeline rejects any formatting diffs, clippy warnings, or
 > rustdoc warnings. The pre-commit hook automates the fmt + clippy + doc
 > checks.
+
+Dependency-resolving CI gates use `--locked` so they fail rather than
+silently updating `Cargo.lock`. The workflow contract regression
+`bash scripts/tests/ci-contract-tests.sh` checks this independently of
+formatting and behavioral tests. Run intentional dependency updates as
+separate manifest/lockfile changes.
+
+CI also enforces `deny.toml` using cargo-deny **0.19.0**, installed with its
+locked dependencies on Rust **1.99.0**. Run `cargo deny --locked check` locally.
+The advisory database is intentionally refreshed: tool/build inputs are pinned,
+but newly disclosed dependency advisories must still fail the gate. Investigate
+failures and upgrade affected dependencies rather than adding blanket ignores.
 
 ### Coding Guidelines
 

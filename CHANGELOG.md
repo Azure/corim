@@ -3,18 +3,40 @@
 All notable changes to the `corim` and `corim-macros` crates are documented
 in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [SemVer](https://semver.org/spec/v2.0.0.html)
-with the caveat that pre-1.0 releases may include breaking changes in minor
-versions.
+with an explicit compatibility policy: 0.2.x may include breaking source and
+wire changes while pre-1.0; only the 0.1.x maintenance line guarantees backward
+compatibility.
 
 ## [Unreleased]
 
+### Encoding compatibility notice (0.2.x)
+
+New CBOR output now uses RFC 8949 §4.2.1 core deterministic encoding:
+lexicographic encoded-key ordering (not length-first) and the shortest exact
+float width. Signed zero and the integer/float distinction are retained.
+Binary64 NaN identity remains binary64 per the explicit §4.2.2 policy.
+This intentionally changes some newly encoded bytes within 0.2.x; only 0.1.x
+has a backward-compatibility commitment. Decoding still accepts non-preferred
+CBOR, and original protected-header/payload byte strings are never normalized
+when verifying or re-encoding existing signed envelopes.
+
 ### Fixed
 
+- Direct `Value` bridges share preferred float-width selection with the encoder
+  when checking wire-size limits. Compact-float trees at the exact input limit
+  no longer reject due to binary64 overcounting; one-byte-over inputs still fail.
+- Make `CoseX509` private with `single` and checked `chain` factories.
+  Every value has a mandatory first certificate; `end_entity()` is infallible.
+  Enum construction/pattern matching and the short-lived optional leaf API
+  must migrate. Raw header boundaries still reject invalid certificate arrays.
+- Enforce `deny.toml` in CI with pinned cargo-deny 0.19.0 and Rust 1.99.0.
+  Update the locked serde_json version to 1.0.157 to resolve existing advisories,
+  without adding ignores. Independent CI gates now enforce `--locked`.
 - Enforce RFC 9360 §2 `COSE_X509` cardinality for `x5chain` and `x5bag`
   in protected and unprotected Sign1/Sign headers. Arrays with fewer than two
-  certificates reject on decode/validation and serialization; use `Single`
-  for one certificate. `CoseX509::end_entity()` now returns `Option<&[u8]>`
-  instead of panicking on a manually constructed empty chain.
+  certificates reject on decode/validation; use `CoseX509::single` for one.
+  The checked private representation eliminates manually constructed empty
+  chains instead of relying on downstream serialization checks.
 - Expose `CoseX509::from_value` for checked certificate discovery from raw
   unprotected header values. Certificates remain opaque; decoding does not
   authenticate signatures or validate certificate trust.

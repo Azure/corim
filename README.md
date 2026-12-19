@@ -135,11 +135,15 @@ draft-ietf-rats-corim-12. It is not a complete reference-verifier implementation
 ## Signed CoRIM
 
 X.509 header arrays (`x5chain` / `x5bag`) must contain at least two
-certificates per RFC 9360 §2; a single certificate uses `CoseX509::Single`.
-Short `Chain` values reject on serialization, and both protected/unprotected
-headers are checked. `end_entity()` returns an optional leaf rather than
-panicking on an empty, manually constructed chain. Callers migrating from
-the slice-returning API must handle `None`.
+certificates per RFC 9360 §2. Use `CoseX509::single(cert)` for one certificate
+or `CoseX509::chain(certs)?` for at least two. The representation is private:
+empty sequences and invalid array cardinalities cannot be constructed, and
+`end_entity()` returns the mandatory first certificate without indexing.
+For unordered `x5bag`, the first certificate is not guaranteed to be a leaf.
+Migrate enum constructors and matches to checked factories and read-only
+`certs()` / `end_entity()` / `to_value()` accessors. `end_entity()` returns
+`&[u8]`, not the short-lived `Option` API; absence is no longer representable.
+Both protected and unprotected raw header values are still checked.
 To decode raw unprotected certificate values, call `CoseX509::from_value`.
 This checks CBOR shape/cardinality only, not DER syntax, trust or signatures.
 
@@ -243,7 +247,8 @@ library is needed.
 
 **Limitations** (none affect CoRIM functionality):
 - No indefinite-length encoding (rejected on decode; CoRIM uses definite only)
-- Float encoding always uses float64 (CoRIM rarely uses floats)
+- Floats encode at the shortest exact binary16/32/64 width; binary64 NaN
+  sign/payload/signaling bits remain unchanged rather than canonicalized
 - No CBOR simple values beyond false/true/null (not used in CoRIM)
 - Nesting depth limited by call stack (~100+ levels; CoRIM is typically 5–10)
 

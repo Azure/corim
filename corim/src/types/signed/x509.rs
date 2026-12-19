@@ -36,31 +36,74 @@ pub const COSE_HEADER_X5U: i64 = 35;
 ///
 /// Each `bstr` contains DER-encoded X.509 certificate bytes.
 /// For `x5chain`, certificates are ordered: end-entity first, then issuer chain.
-/// For `x5bag`, the order is unspecified.
+/// For `x5bag`, the order is unspecified. Use [`Self::single`] or the checked
+/// [`Self::chain`] constructor; callers cannot create an empty sequence.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum CoseX509 {
-    /// A single DER-encoded X.509 certificate.
-    Single(Vec<u8>),
-    /// Two or more DER-encoded X.509 certificates (RFC 9360 §2).
-    /// Manually constructed shorter chains fail validation and serialization.
-    Chain(Vec<Vec<u8>>),
+pub struct CoseX509 {
+    first: Vec<u8>,
+    rest: Vec<Vec<u8>>,
 }
 
 impl CoseX509 {
-    /// Return all certificates as a slice of byte vectors.
-    pub fn certs(&self) -> Vec<&[u8]> {
-        match self {
-            Self::Single(c) => alloc::vec![c.as_slice()],
-            Self::Chain(cs) => cs.iter().map(|c| c.as_slice()).collect(),
+    /// Create the bare single-certificate form (RFC 9360 §2).
+    ///
+    /// Certificate bytes remain opaque; this does not check DER or trust.
+    pub fn single(certificate: Vec<u8>) -> Self {
+        Self {
+            first: certificate,
+            rest: Vec::new(),
         }
     }
 
-    /// Return the end-entity (leaf) certificate bytes, if present.
-    pub fn end_entity(&self) -> Option<&[u8]> {
-        match self {
-            Self::Single(c) => Some(c),
-            Self::Chain(cs) => cs.first().map(Vec::as_slice),
+    /// Create an array of at least two certificates (RFC 9360 §2).
+    ///
+    /// Empty and one-element inputs reject; use [`Self::single`] for one.
+    /// Private storage keeps an empty certificate sequence unrepresentable.
+    ///
+    /// ```compile_fail
+    /// use corim::types::signed::CoseX509;
+    /// let invalid = CoseX509 { first: vec![], rest: vec![] };
+    /// ```
+    pub fn chain(certificates: Vec<Vec<u8>>) -> Result<Self, crate::DecodeError> {
+        if certificates.len() < 2 {
+            return Err(crate::DecodeError::InvalidStructure(
+                "COSE_X509 array requires at least two certificates (RFC 9360 §2)".into(),
+            ));
+        }
+        let mut certificates = certificates.into_iter();
+        let first = certificates.next().ok_or_else(|| {
+            crate::DecodeError::InvalidStructure("COSE_X509 requires a certificate".into())
+        })?;
+        Ok(Self {
+            first,
+            rest: certificates.collect(),
+        })
+    }
+
+    /// Return all certificates as borrowed byte slices.
+    pub fn certs(&self) -> Vec<&[u8]> {
+        core::iter::once(self.first.as_slice())
+            .chain(self.rest.iter().map(Vec::as_slice))
+            .collect()
+    }
+
+    /// Return the first certificate; a certificate is present by construction.
+    /// For an unordered `x5bag`, this does not establish a leaf identity.
+    pub fn end_entity(&self) -> &[u8] {
+        &self.first
+    }
+
+    /// Emit the checked `bstr / [2* bstr]` shape (RFC 9360 §2).
+    pub fn to_value(&self) -> Value {
+        if self.rest.is_empty() {
+            Value::Bytes(self.first.clone())
+        } else {
+            Value::Array(
+                core::iter::once(&self.first)
+                    .chain(&self.rest)
+                    .map(|certificate| Value::Bytes(certificate.clone()))
+                    .collect(),
+            )
         }
     }
 
@@ -68,7 +111,7 @@ impl CoseX509 {
     /// Certificates remain opaque bytes; no certificate or trust verification occurs.
     pub fn from_value(value: Value) -> Result<Self, crate::DecodeError> {
         match value {
-            Value::Bytes(bytes) => Ok(Self::Single(bytes)),
+            Value::Bytes(bytes) => Ok(Self::single(bytes)),
             Value::Array(entries) => {
                 if entries.len() < 2 {
                     return Err(crate::DecodeError::InvalidStructure(
@@ -84,7 +127,7 @@ impl CoseX509 {
                         )),
                     })
                     .collect::<Result<_, _>>()?;
-                Ok(Self::Chain(certificates))
+                Self::chain(certificates)
             }
             _ => Err(crate::DecodeError::InvalidStructure(
                 "COSE_X509 must be bstr or array of bstr".into(),
@@ -95,9 +138,6 @@ impl CoseX509 {
 
 impl crate::Validate for CoseX509 {
     fn valid(&self) -> Result<(), String> {
-        if matches!(self, Self::Chain(certificates) if certificates.len() < 2) {
-            return Err("COSE_X509 array requires at least two certificates (RFC 9360 §2)".into());
-        }
         Ok(())
     }
 }
@@ -113,15 +153,6 @@ pub struct CoseCertHash {
     pub hash_alg: DigestAlg,
     /// The hash value computed over the DER-encoded certificate.
     pub hash_value: Vec<u8>,
-}
-
-/// Serialize a `CoseX509` to a `Value` (bstr or array of bstr).
-pub(super) fn serialize_cose_x509(x: &CoseX509) -> Result<Value, String> {
-    crate::Validate::valid(x)?;
-    Ok(match x {
-        CoseX509::Single(c) => Value::Bytes(c.clone()),
-        CoseX509::Chain(cs) => Value::Array(cs.iter().map(|c| Value::Bytes(c.clone())).collect()),
-    })
 }
 
 /// Deserialize a `Value` into a `CoseX509` (bstr or array of bstr).

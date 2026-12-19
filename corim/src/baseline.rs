@@ -336,7 +336,7 @@ pub fn compare_headers(
         &baseline.x5bag,
         &input.x5bag,
         &mut r,
-        cose_x509_value,
+        CoseX509::to_value,
     );
     compare_opt_with(
         &base,
@@ -344,7 +344,7 @@ pub fn compare_headers(
         &baseline.x5chain,
         &input.x5chain,
         &mut r,
-        cose_x509_value,
+        CoseX509::to_value,
     );
     compare_opt_with(
         &base,
@@ -412,13 +412,6 @@ fn compare_opt_with<T: PartialEq, F: Fn(&T) -> Value>(
             });
         }
         _ => {}
-    }
-}
-
-fn cose_x509_value(x: &CoseX509) -> Value {
-    match x {
-        CoseX509::Single(c) => Value::Bytes(c.clone()),
-        CoseX509::Chain(cs) => Value::Array(cs.iter().map(|c| Value::Bytes(c.clone())).collect()),
     }
 }
 

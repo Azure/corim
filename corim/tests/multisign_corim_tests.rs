@@ -297,3 +297,73 @@ fn each_known_tree_is_charged_once_against_the_aggregate_budget() {
         );
     }
 }
+
+#[test]
+fn encoding_migration_never_normalizes_signed_header_or_payload_byte_strings() {
+    fn legacy_float(value: Value) -> Vec<u8> {
+        let mut bytes = cbor::encode(&value).unwrap();
+        assert!(bytes.ends_with(&[0xf9, 0x3e, 0x00]));
+        bytes.truncate(bytes.len() - 3);
+        bytes.push(0xfb);
+        bytes.extend_from_slice(&1.5_f64.to_be_bytes());
+        bytes
+    }
+    const EXTENSION: i128 = 2000;
+    let Value::Map(mut fields) =
+        cbor::decode_exact::<Value>(&header("creator", CoseAlgorithm::Esp256)).unwrap()
+    else {
+        panic!("header")
+    };
+    fields.push((Value::Integer(EXTENSION), Value::Float(1.5)));
+    let protected = legacy_float(Value::Map(fields));
+    let Value::Tag(tag, inner) = cbor::decode_exact::<Value>(&payload()).unwrap() else {
+        panic!("tag")
+    };
+    let Value::Map(mut fields) = *inner else {
+        panic!("payload")
+    };
+    fields.push((Value::Integer(EXTENSION), Value::Float(1.5)));
+    let payload = legacy_float(Value::Tag(tag, Box::new(Value::Map(fields))));
+    let sign1 =
+        CoseSign1Corim::from_parts(protected.clone(), vec![], Some(payload.clone()), vec![1])
+            .unwrap();
+    let sign = CoseSignCorim::from_parts(
+        protected.clone(),
+        vec![],
+        Some(payload.clone()),
+        vec![CoseSignature::from_parts(protected.clone(), vec![], vec![1]).unwrap()],
+    )
+    .unwrap();
+    for (bytes, tbs) in [
+        (
+            encode_signed_corim(&sign1).unwrap(),
+            sign1.to_be_signed(&[]).unwrap(),
+        ),
+        (
+            encode_multi_signed_corim(&sign).unwrap(),
+            sign.to_be_signed(0, &[]).unwrap(),
+        ),
+    ] {
+        let decoded = decode_signed_envelope(&bytes).unwrap();
+        assert_eq!(decoded.protected_header_bytes(), protected);
+        assert_eq!(decoded.payload(), Some(payload.as_slice()));
+        let Value::Array(tbs) = cbor::decode_exact::<Value>(&tbs).unwrap() else {
+            panic!("TBS")
+        };
+        assert_eq!(tbs[1], Value::Bytes(protected.clone()));
+        assert_eq!(tbs.last(), Some(&Value::Bytes(payload.clone())));
+        let reencoded = match decoded {
+            SignedEnvelope::Sign1(envelope) => encode_signed_corim(&envelope).unwrap(),
+            SignedEnvelope::Sign(envelope) => encode_multi_signed_corim(&envelope).unwrap(),
+            _ => panic!("envelope"),
+        };
+        assert_eq!(reencoded, bytes);
+        #[cfg(feature = "json")]
+        {
+            let value = document::inspect(&bytes, &DecodeLimits::default()).unwrap();
+            let text = corim::json::to_json(&value).unwrap();
+            let value: Value = corim::json::from_json(&text).unwrap();
+            assert_eq!(cbor::encode(&value).unwrap(), bytes);
+        }
+    }
+}

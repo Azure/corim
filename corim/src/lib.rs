@@ -60,9 +60,9 @@
 //!
 //! - **No indefinite-length encoding** — rejected on decode. CoRIM/CoMID
 //!   CDDL uses definite-length only.
-//! - **Float encoding is always float64** — half and single precision floats
-//!   are decoded correctly, but encoding always uses 8-byte float64. CoRIM
-//!   uses floats for CWT NumericDates and float matchers.
+//! - **Float identity** — encode at the shortest exact binary16/32/64 width,
+//!   preserving signed zero. Binary64 NaN sign/payload/signaling bits remain
+//!   binary64 instead of being canonicalized (RFC 8949 §4.2.2).
 //! - **No CBOR simple values** beyond `false`, `true`, `null` — other simple
 //!   values (0–19, 32–255) are rejected. Not used in CoRIM.
 //! - **No CBOR sequences** — only single top-level items. CoRIM always has

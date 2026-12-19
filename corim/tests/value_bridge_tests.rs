@@ -107,3 +107,42 @@ fn bridge_input_size_counts_wire_headers_not_only_scalar_contents() {
     assert!(to_value(&nested).is_err());
     assert!(from_value::<serde::de::IgnoredAny>(&nested).is_err());
 }
+
+#[test]
+fn bridge_float_sizes_match_encoded_bytes_at_the_exact_input_limit() {
+    for (number, width) in [
+        (1.5, 3),
+        (-0.0, 3),
+        (f64::INFINITY, 3),
+        (1_000_000.5, 5),
+        (1.1, 9),
+        (f64::from_bits(0x7ff8_0000_0000_0001), 9),
+    ] {
+        // Array(2): one byte; large bstr: five bytes; float: its exact width.
+        let mut value = Value::Array(vec![
+            Value::Float(number),
+            Value::Bytes(vec![0; DEFAULT_MAX_INPUT_BYTES - 6 - width]),
+        ]);
+        let encoded = corim::cbor::encode(&value).unwrap();
+        assert_eq!(encoded.len(), DEFAULT_MAX_INPUT_BYTES);
+        assert!(corim::cbor::decode_exact::<serde::de::IgnoredAny>(&encoded).is_ok());
+        assert!(to_value(&value).is_ok(), "float width {width}");
+        assert!(from_value::<serde::de::IgnoredAny>(&value).is_ok());
+        let replayed: Value = from_value(&value).unwrap();
+        assert_eq!(corim::cbor::encode(&replayed).unwrap(), encoded);
+
+        let Value::Array(items) = &mut value else {
+            panic!("array")
+        };
+        let Value::Bytes(bytes) = &mut items[1] else {
+            panic!("bytes")
+        };
+        bytes.push(0);
+        assert_eq!(
+            corim::cbor::encode(&value).unwrap().len(),
+            DEFAULT_MAX_INPUT_BYTES + 1
+        );
+        assert!(to_value(&value).is_err());
+        assert!(from_value::<serde::de::IgnoredAny>(&value).is_err());
+    }
+}
