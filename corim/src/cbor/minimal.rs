@@ -119,20 +119,50 @@ pub fn encode_value(w: &mut Vec<u8>, val: &super::value::Value) -> Result<(), En
 }
 
 fn encode_float(w: &mut Vec<u8>, value: f64) {
-    // Narrow only when widening recovers every bit, including the zero sign.
-    // NaN identity belongs to the lossless value model, so retain its bits.
-    let single = value as f32;
-    if !value.is_nan() && f64::from(single).to_bits() == value.to_bits() {
-        if let Some(half) = exact_half(single) {
+    match FloatEncoding::new(value) {
+        FloatEncoding::Half(half) => {
             w.push((c::MAJOR_SIMPLE << 5) | c::FLOAT_HALF);
             w.extend_from_slice(&half.to_be_bytes());
-        } else {
+        }
+        FloatEncoding::Single(single) => {
             w.push((c::MAJOR_SIMPLE << 5) | c::FLOAT_SINGLE);
             w.extend_from_slice(&single.to_be_bytes());
         }
-    } else {
-        w.push(c::BYTE_FLOAT64);
-        w.extend_from_slice(&value.to_bits().to_be_bytes());
+        FloatEncoding::Double(double) => {
+            w.push(c::BYTE_FLOAT64);
+            w.extend_from_slice(&double.to_be_bytes());
+        }
+    }
+}
+
+/// One representation decision for wire emission and bridge byte budgets.
+pub(crate) enum FloatEncoding {
+    Half(u16),
+    Single(f32),
+    Double(u64),
+}
+
+impl FloatEncoding {
+    pub(crate) fn new(value: f64) -> Self {
+        // Narrow only when widening recovers every bit, including the zero sign.
+        // NaN identity belongs to the lossless value model, so retain its bits.
+        let single = value as f32;
+        if !value.is_nan() && f64::from(single).to_bits() == value.to_bits() {
+            match exact_half(single) {
+                Some(half) => Self::Half(half),
+                None => Self::Single(single),
+            }
+        } else {
+            Self::Double(value.to_bits())
+        }
+    }
+
+    pub(crate) fn encoded_len(&self) -> usize {
+        match self {
+            Self::Half(_) => 1 + core::mem::size_of::<u16>(),
+            Self::Single(_) => 1 + core::mem::size_of::<f32>(),
+            Self::Double(_) => 1 + core::mem::size_of::<u64>(),
+        }
     }
 }
 

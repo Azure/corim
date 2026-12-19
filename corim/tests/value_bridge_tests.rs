@@ -131,10 +131,17 @@ fn bridge_float_sizes_match_encoded_bytes_at_the_exact_input_limit() {
         let replayed: Value = from_value(&value).unwrap();
         assert_eq!(corim::cbor::encode(&replayed).unwrap(), encoded);
 
-        let Value::Array(items) = &mut value else { panic!("array") };
-        let Value::Bytes(bytes) = &mut items[1] else { panic!("bytes") };
+        let Value::Array(items) = &mut value else {
+            panic!("array")
+        };
+        let Value::Bytes(bytes) = &mut items[1] else {
+            panic!("bytes")
+        };
         bytes.push(0);
-        assert_eq!(corim::cbor::encode(&value).unwrap().len(), DEFAULT_MAX_INPUT_BYTES + 1);
+        assert_eq!(
+            corim::cbor::encode(&value).unwrap().len(),
+            DEFAULT_MAX_INPUT_BYTES + 1
+        );
         assert!(to_value(&value).is_err());
         assert!(from_value::<serde::de::IgnoredAny>(&value).is_err());
     }

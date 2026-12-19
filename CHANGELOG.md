@@ -22,6 +22,9 @@ when verifying or re-encoding existing signed envelopes.
 
 ### Fixed
 
+- Direct `Value` bridges share preferred float-width selection with the encoder
+  when checking wire-size limits. Compact-float trees at the exact input limit
+  no longer reject due to binary64 overcounting; one-byte-over inputs still fail.
 - Make `CoseX509` private with `single` and checked `chain` factories.
   Every value has a mandatory first certificate; `end_entity()` is infallible.
   Enum construction/pattern matching and the short-lived optional leaf API

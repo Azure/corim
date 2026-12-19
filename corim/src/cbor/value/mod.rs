@@ -197,7 +197,7 @@ pub(crate) fn integer_argument(n: i128) -> Result<u64, String> {
 }
 
 // Check the hypothetical deterministic wire size without allocating encoded
-// bytes or sorting map keys. Float encoding is binary64 in this backend.
+// bytes or sorting map keys. Float widths share the encoder's representation.
 fn check_tree(value: &Value) -> Result<(), String> {
     let limits = super::DecodeLimits::default();
     let mut budget = super::DecodeBudget::new(&limits).map_err(|e| e.to_string())?;
@@ -252,7 +252,7 @@ fn check_node(
             budget.container(depth).map_err(|e| e.to_string())?;
             Some(head_size(*tag))
         }
-        Value::Float(_) => Some(9),
+        Value::Float(value) => Some(super::minimal::FloatEncoding::new(*value).encoded_len()),
         Value::Bool(_) | Value::Null => Some(1),
     };
     let bytes = bytes.ok_or("CBOR encoded size exceeds usize range")?;
